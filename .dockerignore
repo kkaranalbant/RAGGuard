@@ -1,0 +1,12 @@
+.deps
+.git
+.env*
+.venv
+runtime
+**/__pycache__
+**/node_modules
+frontend/dist
+*.zip
+docs
+.ruff_cache
+.pytest_cache

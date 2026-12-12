@@ -1,0 +1,41 @@
+name: Verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: guard_ci
+          POSTGRES_USER: guard
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U guard -d guard_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements.txt pytest==9.1.1 ruff==0.17.5
+      - run: ruff check . && ruff format --check .
+      - run: python -m alembic upgrade head && python -m pytest && python -m app.cli smoke
+      - run: python -m alembic upgrade head && python -m pytest tests/test_api.py
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://guard@localhost:5432/guard_ci
+          DATABASE_URL: postgresql+psycopg://guard@localhost:5432/guard_ci
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: docker compose build
+        env:
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+          JWT_SECRET: ${{ github.sha }}
